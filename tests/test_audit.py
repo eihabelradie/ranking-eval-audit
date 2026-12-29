@@ -74,3 +74,46 @@ class RankingAuditTests(unittest.TestCase):
             candidates.write_text("query_id,item_id,score\nq1,b,nan\n", encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "score must be finite"):
                 audit(EXAMPLES / "queries.csv", candidates, [1])
+
+    def test_serving_rank_breaks_exact_score_ties(self):
+        with tempfile.TemporaryDirectory() as directory:
+            queries = Path(directory) / "queries.csv"
+            queries.write_text(
+                "query_id,decision_at,relevant_item_id\n"
+                "q1,2026-01-01T12:00:00Z,z_item\n",
+                encoding="utf-8",
+            )
+            no_rank = Path(directory) / "no_rank.csv"
+            no_rank.write_text(
+                "query_id,item_id,score\nq1,a_item,1.0\nq1,z_item,1.0\n",
+                encoding="utf-8",
+            )
+            with_rank = Path(directory) / "with_rank.csv"
+            with_rank.write_text(
+                "query_id,item_id,score,serving_rank\n"
+                "q1,a_item,1.0,2\nq1,z_item,1.0,1\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(audit(queries, no_rank, [1])["all_queries"]["1"]["recall"], 0.0)
+            self.assertEqual(audit(queries, with_rank, [1])["all_queries"]["1"]["recall"], 1.0)
+
+    def test_invalid_serving_rank_values_fail(self):
+        with tempfile.TemporaryDirectory() as directory:
+            queries = Path(directory) / "queries.csv"
+            queries.write_text(
+                "query_id,decision_at,relevant_item_id\n"
+                "q1,2026-01-01T12:00:00Z,a\n",
+                encoding="utf-8",
+            )
+            for label, body, pattern in [
+                ("missing", "q1,a,1.0,\n", "candidates.csv:2: serving_rank must be populated"),
+                ("zero", "q1,a,1.0,0\n", "candidates.csv:2: serving_rank must be a positive integer"),
+                ("negative", "q1,a,1.0,-1\n", "candidates.csv:2: serving_rank must be a positive integer"),
+                ("non-int", "q1,a,1.0,1.5\n", "candidates.csv:2: invalid serving_rank"),
+                ("duplicate", "q1,a,1.0,1\nq1,b,0.5,1\n", "candidates.csv:3: duplicate serving_rank"),
+            ]:
+                with self.subTest(label=label):
+                    candidates = Path(directory) / "candidates.csv"
+                    candidates.write_text("query_id,item_id,score,serving_rank\n" + body, encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, pattern):
+                        audit(queries, candidates, [1])
