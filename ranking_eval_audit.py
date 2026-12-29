@@ -10,7 +10,7 @@ from pathlib import Path
 from statistics import mean
 
 
-def rows(path, required):
+def rows(path, required, optional=()):
     """Read named CSV columns, with the input location attached to errors."""
     with path.open(encoding="utf-8-sig", newline="") as source:
         reader = csv.DictReader(source)
@@ -18,11 +18,16 @@ def rows(path, required):
             raise ValueError(f"{path}: expected columns {', '.join(required)}")
         if len(set(reader.fieldnames)) != len(reader.fieldnames):
             raise ValueError(f"{path}: duplicate column names")
+        present_optional = tuple(name for name in optional if name in reader.fieldnames)
         for row in reader:
             location = f"{path}:{reader.line_num}"
             if not all(row.get(name) and row[name].strip() for name in required):
                 raise ValueError(f"{location}: required fields must be populated")
-            yield location, {name: row[name].strip() for name in required}
+            parsed = {name: row[name].strip() for name in required}
+            for name in present_optional:
+                raw = row.get(name)
+                parsed[name] = raw.strip() if raw is not None else ""
+            yield location, parsed
 
 
 def timestamp(value, location):
@@ -68,8 +73,11 @@ def audit(query_path, candidate_path, cutoffs, feature_path=None):
         raise ValueError(f"{query_path}: the evaluation cohort is empty")
 
     candidates = defaultdict(dict)
+    serving_ranks = defaultdict(dict)
+    seen_serving_ranks = defaultdict(set)
+    has_serving_rank = False
     columns = ("query_id", "item_id", "score")
-    for location, row in rows(candidate_path, columns):
+    for location, row in rows(candidate_path, columns, optional=("serving_rank",)):
         query, item, raw_score = (row[name] for name in columns)
         if query not in queries:
             raise ValueError(f"{location}: candidate references unknown query {query!r}")
@@ -81,6 +89,21 @@ def audit(query_path, candidate_path, cutoffs, feature_path=None):
             raise ValueError(f"{location}: invalid score {raw_score!r}") from error
         if not math.isfinite(score):
             raise ValueError(f"{location}: score must be finite")
+        if "serving_rank" in row:
+            has_serving_rank = True
+            raw_rank = row["serving_rank"]
+            if not raw_rank:
+                raise ValueError(f"{location}: serving_rank must be populated")
+            try:
+                serving_rank = int(raw_rank)
+            except ValueError as error:
+                raise ValueError(f"{location}: invalid serving_rank {raw_rank!r}") from error
+            if serving_rank <= 0 or str(serving_rank) != raw_rank:
+                raise ValueError(f"{location}: serving_rank must be a positive integer")
+            if serving_rank in seen_serving_ranks[query]:
+                raise ValueError(f"{location}: duplicate serving_rank {serving_rank!r} for query {query!r}")
+            seen_serving_ranks[query].add(serving_rank)
+            serving_ranks[query][item] = serving_rank
         candidates[query][item] = score
 
     ranks = []
@@ -96,12 +119,21 @@ def audit(query_path, candidate_path, cutoffs, feature_path=None):
             missing_targets.append(query)
             ranks.append(None)
             continue
-        # Count what beats the target directly. The item ID breaks exact score ties.
+        # Count what beats the target directly. Break exact score ties by
+        # ascending serving_rank when present, otherwise by ascending item ID.
         target_score = scores[target]
-        rank = 1 + sum(
-            score > target_score or (score == target_score and item < target)
-            for item, score in scores.items()
-        )
+        if has_serving_rank:
+            target_serving = serving_ranks[query][target]
+            rank = 1 + sum(
+                score > target_score
+                or (score == target_score and serving_ranks[query][item] < target_serving)
+                for item, score in scores.items()
+            )
+        else:
+            rank = 1 + sum(
+                score > target_score or (score == target_score and item < target)
+                for item, score in scores.items()
+            )
         ranks.append(rank)
 
     retrievable_ranks = [rank for rank in ranks if rank is not None]
