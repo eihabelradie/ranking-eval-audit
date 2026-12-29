@@ -25,10 +25,10 @@ Use UTF-8 CSV with these headers. Extra named columns are ignored.
 | File | Required columns | Meaning |
 | --- | --- | --- |
 | Queries | `query_id,decision_at,relevant_item_id` | Exactly one known relevant item for each query in the fixed evaluation cohort. |
-| Candidates | `query_id,item_id,score` | Scored candidates for each query. A query may have no candidates. |
+| Candidates | `query_id,item_id,score` (optional `serving_rank`) | Scored candidates for each query. A query may have no candidates. |
 | Features (optional) | `query_id,feature,event_at,available_at` | For each audited feature observation, when the source event occurred and when its data was available to the scoring system. |
 
-Match candidate and label IDs into the same item namespace before running the audit. Use ISO 8601 timestamps with timezone offsets. An event or availability exactly at the decision counts as on time. Rank by descending score, breaking exact ties by ascending item ID. Use the serving tie rule upstream if it differs or compare results against a serving-order export.
+Match candidate and label IDs into the same item namespace before running the audit. Use ISO 8601 timestamps with timezone offsets. An event or availability exactly at the decision counts as on time. Rank by descending score, breaking exact ties by ascending `serving_rank` when that column is present (positive integers, unique per query) or by ascending item ID otherwise.
 
 ## Reading the report
 
