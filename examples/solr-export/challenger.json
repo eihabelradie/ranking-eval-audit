@@ -1,0 +1,14 @@
+{
+  "responseHeader": {
+    "status": 0,
+    "params": {"q": "camera", "start": "0", "rows": "2", "fl": "id,score", "sort": "score desc"}
+  },
+  "response": {
+    "numFound": 2,
+    "start": 0,
+    "docs": [
+      {"id": "Z", "score": 1.5},
+      {"id": "A", "score": 1.5}
+    ]
+  }
+}
