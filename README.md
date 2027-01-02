@@ -127,6 +127,7 @@ The release checkout includes these examples, with commands to reproduce the res
 
 - [Run a live OpenSearch benchmark](examples/opensearch-benchmark/README.md) on 300 judged SciFact queries and inspect the per-query CSV.
 - [Find a query-slice regression](examples/slice-regression/README.md) that an aggregate win hides.
+- [Share a six-number pilot summary](examples/aggregate-pilot/README.md) without including query IDs, input paths or per-query records.
 
 - [Resample sessions when several queries share one](examples/session-paired-evaluation/README.md) and compare per-query with per-session change.
 - [Separate retrieval gains from reranking gains](examples/retrieval-vs-rerank/README.md) with three runs on one judged cohort.
