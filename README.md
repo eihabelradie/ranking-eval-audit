@@ -78,6 +78,42 @@ A metric query with no relevant candidate keeps its rows with zero scores. Queri
 
 For a synthetic qrels/scored-run conversion and hand-calculated metrics, see the [TREC-style example](examples/trec/README.md).
 
+### Keep CI retries in separate output directories
+
+The audit exits with status 2 if the per-query CSV already exists. It leaves that file intact and writes no JSON to stdout. The example below demonstrates the refusal and retries successfully with a fresh output directory. Run it from the repository root.
+
+```sh
+(
+  set -eu
+  audit() {
+    "${PYTHON:-python3}" ranking_eval_audit.py \
+      examples/graded/queries.csv examples/graded/challenger.csv \
+      --judgments examples/graded/judgments.csv --baseline examples/graded/baseline.csv \
+      --k 1 2 5 --per-query-csv "$1"
+  }
+
+  mkdir -p artifacts
+  first=$(mktemp -d artifacts/graded.XXXXXX)
+  audit "$first/per-query.csv" > "$first/report.json"
+  cp "$first/per-query.csv" "$first/per-query.before.csv"
+
+  if audit "$first/per-query.csv" > "$first/retry.stdout"; then
+    echo "Expected the existing CSV to be refused" >&2
+    exit 1
+  else
+    test "$?" -eq 2
+  fi
+  test ! -s "$first/retry.stdout"
+  cmp "$first/per-query.before.csv" "$first/per-query.csv"
+
+  retry=$(mktemp -d artifacts/graded.XXXXXX)
+  audit "$retry/per-query.csv" > "$retry/report.json"
+  printf 'First result: %s\nRetry result: %s\n' "$first" "$retry"
+)
+```
+
+Keep `report.json` and `per-query.csv` together when collecting CI artifacts. Include a run or attempt identifier and a configuration name in the directory or artifact name so results for different comparisons stay distinct.
+
 ### Assumptions and interpretation
 
 - Use a held-out cohort and judgments collected independently of the system being scored. Include labeled queries with no exported candidates. Check that candidate exports have comparable depth and use the same item-ID namespace.
