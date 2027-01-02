@@ -132,6 +132,7 @@ The release checkout includes these examples, with commands to reproduce the res
 - [Separate retrieval gains from reranking gains](examples/retrieval-vs-rerank/README.md) with three runs on one judged cohort.
 - [Diagnose an item-ID namespace mismatch](examples/id-namespace/README.md) without changing scores or ranks.
 - [Diagnose a duplicate candidate](examples/duplicate-candidates/README.md) and recover the ranking from the list actually served.
+- [Adjudicate conflicting relevance judgments](examples/conflicting-judgments/README.md) before comparing ranked results.
 - [See how mismatched export depth inflates candidate recall](examples/mismatched-export-depth/README.md) without changing the top-ranked hits.
 - [See how sparse judgments reverse a ranking comparison](examples/sparse-judgments/README.md) while both rankings stay fixed.
 - [See how the preferred ranking changes with the cutoff](examples/cutoff/README.md) when two surfaces show different numbers of results.
